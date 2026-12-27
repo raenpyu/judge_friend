@@ -37,8 +37,10 @@ img{max-width:100%}
 </style></head><body>
 <div id="app"><div id="top"></div><main id="main"></main><footer>재미용이며 법적 효력이 없습니다</footer></div>
 <script>
-const GROBLE_URL = "https://www.groble.im/products/d35JsY";
-const CODE = "PANSA464J9J"; // 구매자에게 전달하는 이용 코드
+// 그로블 "결제창" 주소를 따옴표 안에 넣으세요 (예: https://groble.im/payment/abc123)
+const PAY_URL = "";
+const getPay = () => { try { return JSON.parse(localStorage.getItem("judgePay")) || {}; } catch { return {}; } };
+const setPay = v => { try { localStorage.setItem("judgePay", JSON.stringify(v)); } catch {} };
 const CATS = {
   "친구 잘못": "약속 시간에 40분 늦고도 '거의 다 왔어'만 세 번 보냈어요.",
   "게임": "같이 랭크 게임을 하다가 말도 없이 밥 먹으러 갔어요.",
@@ -53,7 +55,7 @@ const PENALTIES = ["다음 간식 사기", "상대 칭찬 세 가지 말하기",
 let S, step, run = 0, abort;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-const reset = () => { S = {mode:"", cat:"", judge:"팩폭 판사", code:"", p:"", d:"", story:"", a:"", b:"", ratio:5, reason:"", pen:"", v:null}; go(1); };
+const reset = () => { S = {mode:"", cat:"", judge:"팩폭 판사", p:"", d:"", story:"", a:"", b:"", ratio:5, reason:"", pen:"", v:null}; go(1); };
 function go(n){ run++; abort?.abort(); step = n; render(); scrollTo(0,0); }
 const field = (k, label, ph, area, max) => `<label>${label}${area
   ? `<textarea data-k="${k}" maxlength="${max}" placeholder="${esc(ph)}">${esc(S[k])}</textarea>`
@@ -66,9 +68,9 @@ const E = `<p id="err" role="alert"></p>`;
 function render(){
   $("#top").innerHTML = step > 1 ? `<header>${btn("back","이전")}<span>${S.mode==="ai"&&step>3?step-1:step} / ${S.mode==="ai"?6:7} 단계</span></header><progress max="${S.mode==="ai"?6:7}" value="${S.mode==="ai"&&step>3?step-1:step}"></progress>` : "";
   let h = "";
-  if(step===1) h = `<h1>⚖️<br>몇 대 몇?</h1><p style="text-align:center">사소한 다툼, 여기서 판결합니다</p>${btn("mode","AI 판사에게 맡기기(무료)",1,"ai")}${btn("mode","내가 판사 하기(500원 · 반복 이용)",0,"me")}`;
+  if(step===1) h = `<h1>⚖️<br>몇 대 몇?</h1><p style="text-align:center">사소한 다툼, 여기서 판결합니다</p>${btn("mode","AI 판사에게 맡기기(무료)",1,"ai")}${btn("mode","내가 판사 하기(1회 500원)",0,"me")}`;
   if(step===2) h = `<h2>무슨 사건인가요?</h2>${Object.keys(CATS).map(c=>btn("cat",c,0,c)).join("")}`;
-  if(step===3) h = `<h2>이용 코드를 입력하세요</h2>${field("code","이용 코드","코드 입력",0,30)}${E}${btn("code","코드 확인",1)}<a class="btn" href="${GROBLE_URL}" target="_blank" rel="noopener">코드 구매 (500원)</a>`;
+  if(step===3) h = `<h2>판사권 결제 (500원)</h2><div class="note">결제가 확인되면 자동으로 다음 화면이 열려요. 결제 1번에 재판 1번이에요.</div>${PAY_URL ? `<a class="btn" href="${PAY_URL}?ref=${esc(payRef())}" target="_blank" rel="noopener">500원 결제하기</a>` : `<div class="note">결제를 준비 중이에요.</div>`}${E}${btn("check","결제했어요",1)}`;
   if(step===4) h = `<h2>사건을 접수합니다</h2>${field("p","원고 별명 (억울한 사람)","예: 민트초코",0,10)}${field("d","피고 별명 (지목된 사람)","예: 감자",0,10)}${field("story","상황 설명 (300자 이내)","예: "+CATS[S.cat],1,300)}${S.mode==="ai"?'<small>실명이나 민감한 이야기는 적지 마세요. 입력 내용은 Google AI로 전송되며, 서비스 개선에 쓰이거나 사람이 검토할 수 있어요.</small>':""}${E}${btn("case","접수하기",1)}`;
   if(step===5) h = `<h2>원고 ${esc(S.p)}님의 주장</h2><div class="note">${esc(S.story)}</div>${field("a","무엇이 억울한가요?","하고 싶은 말을 적어주세요",1,300)}${E}${btn("plaintiff","피고에게 휴대폰 넘기기",1)}`;
   if(step===6) h = `<h2>피고 ${esc(S.d)}님의 반론</h2><div class="note">${esc(S.story)}</div><div class="note"><b>원고의 주장</b><br>${esc(S.a)}</div>${field("b","반론","나도 할 말이 있다",1,300)}${E}${btn("defend", S.mode==="ai"?"판결 받기":"판사에게 휴대폰 넘기기",1)}`;
@@ -77,6 +79,27 @@ function render(){
     ${field("reason","판결 이유 (3줄 이내)","왜 이렇게 판단했나요?",1,120)}${field("pen","벌칙","귀여운 벌칙 하나",0,40)}
     <small>벌칙 예시</small>${PENALTIES.map(x=>btn("ex",x,0,x)).join("")}${E}${btn("mine","판결 내리기",1)}`;
   $("#main").innerHTML = h;
+  if(step===3) watch();
+}
+
+function payRef(){
+  let p = getPay();
+  if(!p.ref){ p = {ref: crypto.randomUUID()}; }
+  setPay({ref:p.ref, cat:S.cat});
+  return p.ref;
+}
+async function paid(){
+  try{ return (await (await fetch("/api/pay?ref="+getPay().ref, {cache:"no-store"})).json()).paid; }catch{ return false; }
+}
+async function watch(){
+  const my = run;
+  for(let i=0; i<150 && my===run; i++){
+    if(await paid()){ if(my===run) go(4); return; }
+    await new Promise(r=>setTimeout(r,4000));
+  }
+}
+async function useTicket(){
+  try{ return (await (await fetch("/api/pay?ref="+getPay().ref, {method:"POST"})).json()).ok; }catch{ return false; }
 }
 
 async function judge(){
@@ -158,11 +181,11 @@ document.addEventListener("input", e => {
 document.addEventListener("click", e => {
   const el = e.target.closest("button[data-act]"); if(!el) return;
   const a = el.dataset.act, v = el.dataset.v;
-  if(a==="back"){ const n = step===7 ? 6 : step===4 && S.mode==="ai" ? 2 : step-1; S.v = null; go(n); }
+  if(a==="back"){ const n = step===7 ? 6 : step===4 ? 2 : step-1; S.v = null; go(n); }
   if(a==="new") reset();
   if(a==="mode"){ S.mode=v; go(2); }
   if(a==="cat"){ S.cat=v; go(S.mode==="ai"?4:3); }
-  if(a==="code"){ S.code.trim().toUpperCase()===CODE ? go(4) : err(S.code.trim() ? "코드가 맞지 않아요. 다시 확인해 주세요." : "이용 코드를 입력해 주세요."); }
+  if(a==="check"){ const my=run; paid().then(ok=>{ if(my!==run) return; ok ? go(4) : err("아직 결제가 확인되지 않았어요. 잠시 뒤 다시 눌러주세요."); }); }
   if(a==="case" && need(["p","d","story"],"별명 두 개와 상황 설명을 모두 채워주세요.")) go(5);
   if(a==="plaintiff" && need(["a"],"원고의 주장을 적어주세요.")) go(6);
   if(a==="defend" && need(["b"],"피고의 반론을 적어주세요.")){ go(7); if(S.mode==="ai") judge(); }
@@ -170,10 +193,18 @@ document.addEventListener("click", e => {
   if(a==="edit") go(4);
   if(a==="ex"){ S.pen=v; $('[data-k="pen"]').value=v; }
   if(a==="mine" && need(["reason","pen"],"판결 이유와 벌칙을 모두 적어주세요.")){
-    const crime = {"친구 잘못":"우정을 시험한 죄","게임":"팀워크를 흔든 죄","연애":"마음을 애태운 죄"}[S.cat];
-    S.v = {p:S.ratio, crime, reasons:S.reason.trim().split("\n").slice(0,3), penalty:S.pen}; run++; show();
+    const my = run; el.disabled = true;
+    useTicket().then(ok=>{
+      if(my!==run) return;
+      if(!ok){ el.disabled = false; err("결제 확인에 실패했어요. 다시 눌러주세요."); return; }
+      setPay({});
+      const crime = {"친구 잘못":"우정을 시험한 죄","게임":"팀워크를 흔든 죄","연애":"마음을 애태운 죄"}[S.cat];
+      S.v = {p:S.ratio, crime, reasons:S.reason.trim().split("\n").slice(0,3), penalty:S.pen}; run++; show();
+  });
   }
   if(a==="save") save();
 });
 reset();
+// 결제 후 돌아왔을 때 이어서 진행
+if(getPay().cat) paid().then(ok=>{ if(ok && step===1){ S.mode="me"; S.cat=getPay().cat; go(4); } });
 </script></body></html>
